@@ -1,0 +1,12 @@
+-- ParkingLocationMaster table
+
+CREATE TABLE IF NOT EXISTS ParkingLocationMaster (
+    Id SERIAL PRIMARY KEY,
+    Name VARCHAR(255) NOT NULL,
+    Address TEXT NOT NULL,
+    Latitude DECIMAL(10, 8),
+    Longitude DECIMAL(11, 8),
+    IsActive BOOLEAN DEFAULT TRUE,
+    CreatedAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UpdatedAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);

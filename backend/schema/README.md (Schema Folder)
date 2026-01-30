@@ -1,0 +1,12 @@
+# Database Schema – Valet Parking Management System
+
+This folder contains SQL schema files for creating database tables.
+
+Execution order:
+1. 01_roles.sql
+2. 02_users.sql
+3. 03_parking_locations.sql
+4. 04_parking_slots.sql
+5. 05_vehicles.sql
+6. 06_parking_transactions.sql
+7. 07_whatsapp_logs.sql

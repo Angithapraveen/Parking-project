@@ -1,0 +1,20 @@
+-- UserMaster table
+
+CREATE TABLE IF NOT EXISTS UserMaster (
+    Id SERIAL PRIMARY KEY,
+    Username VARCHAR(100) NOT NULL UNIQUE,
+    Email VARCHAR(255) NOT NULL UNIQUE,
+    PasswordHash VARCHAR(255) NOT NULL,
+    FullName VARCHAR(255) NOT NULL,
+    PhoneNumber VARCHAR(20),
+
+    RoleId INTEGER NOT NULL,
+    IsActive BOOLEAN DEFAULT TRUE,
+    CreatedAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UpdatedAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_user_role
+        FOREIGN KEY (RoleId) REFERENCES RoleMaster(Id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_user_role ON UserMaster(RoleId);
+CREATE INDEX IF NOT EXISTS idx_user_email ON UserMaster(Email);
