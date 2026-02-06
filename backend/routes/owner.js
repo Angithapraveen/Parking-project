@@ -423,10 +423,11 @@ router.get('/locations/:locationId/slots', async (req, res) => {
         ps.SlotNumber,
         ps.FloorNo,
         ps.Status,
-        ps.LocationId
+        ps.LocationId,
+        COALESCE(ps.SortOrder, 0) as SortOrder
       FROM ParkingSlotMaster ps
       WHERE ps.LocationId = $1
-      ORDER BY ps.FloorNo ASC, ps.SlotNumber ASC
+      ORDER BY ps.FloorNo ASC, COALESCE(ps.SortOrder, 0) ASC, ps.SlotNumber ASC
     `;
     
     const result = await pool.query(query, [locationId]);
@@ -434,6 +435,451 @@ router.get('/locations/:locationId/slots', async (req, res) => {
   } catch (error) {
     console.error('Get location slots error:', error);
     res.status(500).json({ success: false, message: 'Failed to fetch slots' });
+  }
+});
+
+/**
+ * POST /api/owner/locations/:locationId/slots
+ * Create a new slot for a specific location (must be owned by owner)
+ */
+router.post('/locations/:locationId/slots', async (req, res) => {
+  try {
+    const userId = req.user.id !== undefined ? req.user.id : req.user.Id;
+    const locationId = parseInt(req.params.locationId, 10);
+    const { slotNumber, floorNo, status } = req.body;
+
+    if (isNaN(locationId)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid location ID'
+      });
+    }
+
+    if (!slotNumber || !status) {
+      return res.status(400).json({
+        success: false,
+        message: 'Slot number and status are required'
+      });
+    }
+
+    const validStatuses = ['AVAILABLE', 'OCCUPIED', 'MAINTENANCE', 'DISABLED'];
+    if (!validStatuses.includes(status)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid status. Must be one of: AVAILABLE, OCCUPIED, MAINTENANCE, DISABLED'
+      });
+    }
+
+    // Validate location access
+    const validation = await validateLocationAccess(userId, locationId);
+    if (!validation.valid) {
+      return res.status(403).json({ 
+        success: false, 
+        message: 'Access denied to this location' 
+      });
+    }
+
+    // Check for duplicate slot number in this location
+    const duplicateCheck = await pool.query(
+      'SELECT 1 FROM ParkingSlotMaster WHERE LocationId = $1 AND SlotNumber = $2',
+      [locationId, slotNumber]
+    );
+
+    if (duplicateCheck.rows.length > 0) {
+      return res.status(400).json({ 
+        success: false, 
+        message: `Slot number "${slotNumber}" already exists for this location` 
+      });
+    }
+
+    const floorNoInt = floorNo !== undefined ? parseInt(floorNo, 10) : 0;
+    if (isNaN(floorNoInt)) {
+      return res.status(400).json({ success: false, message: 'Invalid floor number' });
+    }
+
+    // Insert new slot
+    const insertQuery = `
+      INSERT INTO ParkingSlotMaster (LocationId, SlotNumber, Status, FloorNo, CreatedAt, UpdatedAt)
+      VALUES ($1, $2, $3, $4, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+      RETURNING Id, SlotNumber, Status, LocationId, FloorNo
+    `;
+
+    const result = await pool.query(insertQuery, [locationId, slotNumber, status, floorNoInt]);
+
+    res.status(201).json({
+      success: true,
+      message: 'Parking slot created successfully',
+      data: result.rows[0]
+    });
+  } catch (error) {
+    console.error('Create slot error:', error);
+    if (error.code === '23505') { // Unique violation
+      return res.status(400).json({ 
+        success: false, 
+        message: 'Slot number already exists for this location' 
+      });
+    }
+    res.status(500).json({ success: false, message: 'Failed to create slot' });
+  }
+});
+
+/**
+ * PUT /api/owner/slots/reorder
+ * Reorder slots for a location
+ */
+router.put('/slots/reorder', async (req, res) => {
+  try {
+    const userId = req.user.id !== undefined ? req.user.id : req.user.Id;
+    const { locationId, slots } = req.body;
+
+    if (!locationId || !slots || !Array.isArray(slots)) {
+      return res.status(400).json({
+        success: false,
+        message: 'locationId and slots array are required'
+      });
+    }
+
+    // Validate location access
+    const validation = await validateLocationAccess(userId, locationId);
+    if (!validation.valid) {
+      return res.status(403).json({ 
+        success: false, 
+        message: 'Access denied to this location' 
+      });
+    }
+
+    // Update sort order for each slot
+    const updatePromises = slots.map(({ slotId, sortOrder }) => {
+      return pool.query(
+        'UPDATE ParkingSlotMaster SET SortOrder = $1, UpdatedAt = CURRENT_TIMESTAMP WHERE Id = $2 AND LocationId = $3',
+        [sortOrder, slotId, locationId]
+      );
+    });
+
+    await Promise.all(updatePromises);
+
+    res.json({
+      success: true,
+      message: 'Slot order updated successfully'
+    });
+  } catch (error) {
+    console.error('Reorder slots error:', error);
+    res.status(500).json({ success: false, message: 'Failed to reorder slots' });
+  }
+});
+
+/**
+ * GET /api/owner/slots/:slotId/has-transactions
+ * Check if a slot has any transaction history
+ */
+router.get('/slots/:slotId/has-transactions', async (req, res) => {
+  try {
+    const userId = req.user.id !== undefined ? req.user.id : req.user.Id;
+    const slotId = parseInt(req.params.slotId, 10);
+
+    if (isNaN(slotId)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid slot ID'
+      });
+    }
+
+    // Get slot and verify it belongs to owner's location
+    const slotQuery = `
+      SELECT ps.Id, ps.LocationId
+      FROM ParkingSlotMaster ps
+      WHERE ps.Id = $1
+    `;
+    const slotResult = await pool.query(slotQuery, [slotId]);
+
+    if (slotResult.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: 'Slot not found'
+      });
+    }
+
+    const slotLocationId = slotResult.rows[0].LocationId || slotResult.rows[0].locationid;
+
+    // Validate location access
+    const validation = await validateLocationAccess(userId, slotLocationId);
+    if (!validation.valid) {
+      return res.status(403).json({ 
+        success: false, 
+        message: 'Access denied to this slot' 
+      });
+    }
+
+    // Check for any transactions
+    const transactionQuery = `
+      SELECT COUNT(*) as count
+      FROM ParkingTransaction
+      WHERE SlotId = $1
+    `;
+    const transactionResult = await pool.query(transactionQuery, [slotId]);
+    const transactionCount = parseInt(transactionResult.rows[0]?.count || transactionResult.rows[0]?.Count || 0, 10);
+
+    res.json({
+      success: true,
+      hasTransactions: transactionCount > 0
+    });
+  } catch (error) {
+    console.error('Check slot transactions error:', error);
+    res.status(500).json({ success: false, message: 'Failed to check slot transactions' });
+  }
+});
+
+/**
+ * PUT /api/owner/slots/:slotId/disable
+ * Disable a slot (set status to DISABLED)
+ */
+router.put('/slots/:slotId/disable', async (req, res) => {
+  try {
+    const userId = req.user.id !== undefined ? req.user.id : req.user.Id;
+    const slotId = parseInt(req.params.slotId, 10);
+
+    if (isNaN(slotId)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid slot ID'
+      });
+    }
+
+    // Get slot and verify it belongs to owner's location
+    const slotQuery = `
+      SELECT ps.Id, ps.LocationId
+      FROM ParkingSlotMaster ps
+      WHERE ps.Id = $1
+    `;
+    const slotResult = await pool.query(slotQuery, [slotId]);
+
+    if (slotResult.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: 'Slot not found'
+      });
+    }
+
+    const slotLocationId = slotResult.rows[0].LocationId || slotResult.rows[0].locationid;
+
+    // Validate location access
+    const validation = await validateLocationAccess(userId, slotLocationId);
+    if (!validation.valid) {
+      return res.status(403).json({ 
+        success: false, 
+        message: 'Access denied to this slot' 
+      });
+    }
+
+    // Update slot status to DISABLED
+    const updateQuery = `
+      UPDATE ParkingSlotMaster
+      SET Status = 'DISABLED', UpdatedAt = CURRENT_TIMESTAMP
+      WHERE Id = $1
+      RETURNING Id, SlotNumber, Status, LocationId, FloorNo
+    `;
+
+    const result = await pool.query(updateQuery, [slotId]);
+
+    res.json({
+      success: true,
+      message: 'Slot disabled successfully',
+      data: result.rows[0]
+    });
+  } catch (error) {
+    console.error('Disable slot error:', error);
+    res.status(500).json({ success: false, message: 'Failed to disable slot' });
+  }
+});
+
+/**
+ * DELETE /api/owner/slots/:slotId
+ * Delete a slot (only if it has no transaction history)
+ */
+router.delete('/slots/:slotId', async (req, res) => {
+  try {
+    const userId = req.user.id !== undefined ? req.user.id : req.user.Id;
+    const slotId = parseInt(req.params.slotId, 10);
+
+    if (isNaN(slotId)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid slot ID'
+      });
+    }
+
+    // Get slot and verify it belongs to owner's location
+    const slotQuery = `
+      SELECT ps.Id, ps.LocationId
+      FROM ParkingSlotMaster ps
+      WHERE ps.Id = $1
+    `;
+    const slotResult = await pool.query(slotQuery, [slotId]);
+
+    if (slotResult.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: 'Slot not found'
+      });
+    }
+
+    const slotLocationId = slotResult.rows[0].LocationId || slotResult.rows[0].locationid;
+
+    // Validate location access
+    const validation = await validateLocationAccess(userId, slotLocationId);
+    if (!validation.valid) {
+      return res.status(403).json({ 
+        success: false, 
+        message: 'Access denied to this slot' 
+      });
+    }
+
+    // Check for any transactions
+    const transactionQuery = `
+      SELECT COUNT(*) as count
+      FROM ParkingTransaction
+      WHERE SlotId = $1
+    `;
+    const transactionResult = await pool.query(transactionQuery, [slotId]);
+    const transactionCount = parseInt(transactionResult.rows[0]?.count || transactionResult.rows[0]?.Count || 0, 10);
+
+    if (transactionCount > 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Slot cannot be deleted because it has transaction history'
+      });
+    }
+
+    // Check if slot is currently OCCUPIED
+    const slotStatusQuery = `
+      SELECT Status
+      FROM ParkingSlotMaster
+      WHERE Id = $1
+    `;
+    const statusResult = await pool.query(slotStatusQuery, [slotId]);
+    const slotStatus = statusResult.rows[0]?.Status || statusResult.rows[0]?.status;
+
+    if (slotStatus === 'OCCUPIED') {
+      return res.status(400).json({
+        success: false,
+        message: 'Cannot delete an occupied slot'
+      });
+    }
+
+    // Delete slot
+    const deleteQuery = `DELETE FROM ParkingSlotMaster WHERE Id = $1`;
+    await pool.query(deleteQuery, [slotId]);
+
+    res.json({
+      success: true,
+      message: 'Slot deleted successfully'
+    });
+  } catch (error) {
+    console.error('Delete slot error:', error);
+    res.status(500).json({ success: false, message: 'Failed to delete slot' });
+  }
+});
+
+/**
+ * PUT /api/owner/slots/:slotId
+ * Update a slot (must belong to a location owned by owner)
+ */
+router.put('/slots/:slotId', async (req, res) => {
+  try {
+    const userId = req.user.id !== undefined ? req.user.id : req.user.Id;
+    const slotId = parseInt(req.params.slotId, 10);
+    const { slotNumber, floorNo, status } = req.body;
+
+    if (isNaN(slotId)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid slot ID'
+      });
+    }
+
+    if (!slotNumber || !status) {
+      return res.status(400).json({
+        success: false,
+        message: 'Slot number and status are required'
+      });
+    }
+
+    const validStatuses = ['AVAILABLE', 'OCCUPIED', 'MAINTENANCE', 'DISABLED'];
+    if (!validStatuses.includes(status)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid status. Must be one of: AVAILABLE, OCCUPIED, MAINTENANCE, DISABLED'
+      });
+    }
+
+    // Get slot and verify it belongs to owner's location
+    const slotQuery = `
+      SELECT ps.Id, ps.LocationId
+      FROM ParkingSlotMaster ps
+      WHERE ps.Id = $1
+    `;
+    const slotResult = await pool.query(slotQuery, [slotId]);
+
+    if (slotResult.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: 'Slot not found'
+      });
+    }
+
+    const slotLocationId = slotResult.rows[0].LocationId || slotResult.rows[0].locationid;
+
+    // Validate location access
+    const validation = await validateLocationAccess(userId, slotLocationId);
+    if (!validation.valid) {
+      return res.status(403).json({ 
+        success: false, 
+        message: 'Access denied to this slot' 
+      });
+    }
+
+    // Check for duplicate slot number (excluding current slot)
+    const duplicateCheck = await pool.query(
+      'SELECT 1 FROM ParkingSlotMaster WHERE LocationId = $1 AND SlotNumber = $2 AND Id != $3',
+      [slotLocationId, slotNumber, slotId]
+    );
+
+    if (duplicateCheck.rows.length > 0) {
+      return res.status(400).json({ 
+        success: false, 
+        message: `Slot number "${slotNumber}" already exists for this location` 
+      });
+    }
+
+    const floorNoInt = floorNo !== undefined ? parseInt(floorNo, 10) : 0;
+    if (isNaN(floorNoInt)) {
+      return res.status(400).json({ success: false, message: 'Invalid floor number' });
+    }
+
+    // Update slot
+    const updateQuery = `
+      UPDATE ParkingSlotMaster
+      SET SlotNumber = $1, Status = $2, FloorNo = $3, UpdatedAt = CURRENT_TIMESTAMP
+      WHERE Id = $4
+      RETURNING Id, SlotNumber, Status, LocationId, FloorNo
+    `;
+
+    const result = await pool.query(updateQuery, [slotNumber, status, floorNoInt, slotId]);
+
+    res.json({
+      success: true,
+      message: 'Slot updated successfully',
+      data: result.rows[0]
+    });
+  } catch (error) {
+    console.error('Update slot error:', error);
+    if (error.code === '23505') { // Unique violation
+      return res.status(400).json({ 
+        success: false, 
+        message: 'Slot number already exists for this location' 
+      });
+    }
+    res.status(500).json({ success: false, message: 'Failed to update slot' });
   }
 });
 
@@ -554,6 +1000,300 @@ router.get('/locations/:locationId/drivers', async (req, res) => {
   } catch (error) {
     console.error('Get location drivers error:', error);
     res.status(500).json({ success: false, message: 'Failed to fetch drivers' });
+  }
+});
+
+/**
+ * POST /api/owner/locations/:locationId/admins
+ * Create a new admin user and assign to location
+ */
+router.post('/locations/:locationId/admins', async (req, res) => {
+  try {
+    const userId = req.user.id !== undefined ? req.user.id : req.user.Id;
+    const locationId = parseInt(req.params.locationId, 10);
+    const { fullname, email, phonenumber, isactive } = req.body;
+
+    if (isNaN(locationId)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid location ID'
+      });
+    }
+
+    if (!fullname || !email) {
+      return res.status(400).json({
+        success: false,
+        message: 'Name and email are required'
+      });
+    }
+
+    // Validate location access
+    const validation = await validateLocationAccess(userId, locationId);
+    if (!validation.valid) {
+      return res.status(403).json({ 
+        success: false, 
+        message: 'Access denied to this location' 
+      });
+    }
+
+    // Get ADMIN role ID
+    const adminRoleResult = await pool.query("SELECT Id FROM RoleMaster WHERE Name = 'ADMIN'");
+    const adminRoleId = adminRoleResult.rows[0]?.Id || adminRoleResult.rows[0]?.id || 1;
+
+    // Check if email already exists
+    const emailCheck = await pool.query('SELECT Id FROM UserMaster WHERE Email = $1', [email]);
+    if (emailCheck.rows.length > 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Email already exists'
+      });
+    }
+
+    // Create user with default password (should be changed on first login)
+    const defaultPassword = 'TempPassword123!'; // In production, generate secure password
+    const bcrypt = require('bcrypt');
+    const hashedPassword = await bcrypt.hash(defaultPassword, 10);
+
+    // Insert user
+    const insertUserQuery = `
+      INSERT INTO UserMaster (FullName, Email, PhoneNumber, Password, RoleId, IsActive, CreatedAt, UpdatedAt)
+      VALUES ($1, $2, $3, $4, $5, $6, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+      RETURNING Id, FullName, Email, PhoneNumber, IsActive
+    `;
+    const userResult = await pool.query(insertUserQuery, [
+      fullname,
+      email,
+      phonenumber || null,
+      hashedPassword,
+      adminRoleId,
+      isactive !== undefined ? isactive : true
+    ]);
+
+    const newUserId = userResult.rows[0].Id || userResult.rows[0].id;
+
+    // Map user to location
+    const mappingQuery = `
+      INSERT INTO UserLocationMapping (UserId, LocationId, CreatedAt)
+      VALUES ($1, $2, CURRENT_TIMESTAMP)
+    `;
+    await pool.query(mappingQuery, [newUserId, locationId]);
+
+    res.status(201).json({
+      success: true,
+      message: 'Admin created successfully',
+      data: {
+        id: newUserId,
+        fullname: userResult.rows[0].FullName || userResult.rows[0].fullname,
+        email: userResult.rows[0].Email || userResult.rows[0].email,
+        phonenumber: userResult.rows[0].PhoneNumber || userResult.rows[0].phonenumber,
+        isactive: userResult.rows[0].IsActive !== undefined ? userResult.rows[0].IsActive : userResult.rows[0].isactive
+      }
+    });
+  } catch (error) {
+    console.error('Create admin error:', error);
+    if (error.code === '23505') { // Unique violation
+      return res.status(400).json({ 
+        success: false, 
+        message: 'Email already exists' 
+      });
+    }
+    res.status(500).json({ success: false, message: 'Failed to create admin' });
+  }
+});
+
+/**
+ * POST /api/owner/locations/:locationId/drivers
+ * Create a new driver user and assign to location
+ */
+router.post('/locations/:locationId/drivers', async (req, res) => {
+  try {
+    const userId = req.user.id !== undefined ? req.user.id : req.user.Id;
+    const locationId = parseInt(req.params.locationId, 10);
+    const { fullname, email, phonenumber, isactive } = req.body;
+
+    if (isNaN(locationId)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid location ID'
+      });
+    }
+
+    if (!fullname || !email) {
+      return res.status(400).json({
+        success: false,
+        message: 'Name and email are required'
+      });
+    }
+
+    // Validate location access
+    const validation = await validateLocationAccess(userId, locationId);
+    if (!validation.valid) {
+      return res.status(403).json({ 
+        success: false, 
+        message: 'Access denied to this location' 
+      });
+    }
+
+    // Get DRIVER role ID
+    const driverRoleResult = await pool.query("SELECT Id FROM RoleMaster WHERE Name = 'DRIVER'");
+    const driverRoleId = driverRoleResult.rows[0]?.Id || driverRoleResult.rows[0]?.id || 2;
+
+    // Check if email already exists
+    const emailCheck = await pool.query('SELECT Id FROM UserMaster WHERE Email = $1', [email]);
+    if (emailCheck.rows.length > 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Email already exists'
+      });
+    }
+
+    // Create user with default password (should be changed on first login)
+    const defaultPassword = 'TempPassword123!'; // In production, generate secure password
+    const bcrypt = require('bcrypt');
+    const hashedPassword = await bcrypt.hash(defaultPassword, 10);
+
+    // Insert user
+    const insertUserQuery = `
+      INSERT INTO UserMaster (FullName, Email, PhoneNumber, Password, RoleId, IsActive, CreatedAt, UpdatedAt)
+      VALUES ($1, $2, $3, $4, $5, $6, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+      RETURNING Id, FullName, Email, PhoneNumber, IsActive
+    `;
+    const userResult = await pool.query(insertUserQuery, [
+      fullname,
+      email,
+      phonenumber || null,
+      hashedPassword,
+      driverRoleId,
+      isactive !== undefined ? isactive : true
+    ]);
+
+    const newUserId = userResult.rows[0].Id || userResult.rows[0].id;
+
+    // Map user to location
+    const mappingQuery = `
+      INSERT INTO UserLocationMapping (UserId, LocationId, CreatedAt)
+      VALUES ($1, $2, CURRENT_TIMESTAMP)
+    `;
+    await pool.query(mappingQuery, [newUserId, locationId]);
+
+    res.status(201).json({
+      success: true,
+      message: 'Driver created successfully',
+      data: {
+        id: newUserId,
+        fullname: userResult.rows[0].FullName || userResult.rows[0].fullname,
+        email: userResult.rows[0].Email || userResult.rows[0].email,
+        phonenumber: userResult.rows[0].PhoneNumber || userResult.rows[0].phonenumber,
+        isactive: userResult.rows[0].IsActive !== undefined ? userResult.rows[0].IsActive : userResult.rows[0].isactive
+      }
+    });
+  } catch (error) {
+    console.error('Create driver error:', error);
+    if (error.code === '23505') { // Unique violation
+      return res.status(400).json({ 
+        success: false, 
+        message: 'Email already exists' 
+      });
+    }
+    res.status(500).json({ success: false, message: 'Failed to create driver' });
+  }
+});
+
+/**
+ * PUT /api/owner/users/:userId
+ * Update a user (admin or driver) that belongs to owner's location
+ */
+router.put('/users/:userId', async (req, res) => {
+  try {
+    const userId = req.user.id !== undefined ? req.user.id : req.user.Id;
+    const targetUserId = parseInt(req.params.userId, 10);
+    const { fullname, phonenumber, isactive } = req.body;
+
+    if (isNaN(targetUserId)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid user ID'
+      });
+    }
+
+    if (!fullname) {
+      return res.status(400).json({
+        success: false,
+        message: 'Name is required'
+      });
+    }
+
+    // Verify user belongs to one of owner's locations
+    const userLocationQuery = `
+      SELECT ulm.LocationId
+      FROM UserLocationMapping ulm
+      JOIN UserMaster u ON ulm.UserId = u.Id
+      WHERE ulm.UserId = $1
+    `;
+    const userLocationResult = await pool.query(userLocationQuery, [targetUserId]);
+
+    if (userLocationResult.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: 'User not found or not assigned to any location'
+      });
+    }
+
+    const userLocationIds = userLocationResult.rows.map(row => row.LocationId || row.locationid);
+
+    // Validate that at least one of the user's locations belongs to the owner
+    const validation = await validateLocationAccess(userId, null);
+    if (!validation.valid) {
+      return res.status(403).json({ 
+        success: false, 
+        message: 'Access denied' 
+      });
+    }
+
+    const hasAccess = userLocationIds.some(locId => validation.userLocationIds.includes(locId));
+    if (!hasAccess) {
+      return res.status(403).json({ 
+        success: false, 
+        message: 'Access denied to this user' 
+      });
+    }
+
+    // Update user
+    const updateQuery = `
+      UPDATE UserMaster
+      SET FullName = $1, PhoneNumber = $2, IsActive = $3, UpdatedAt = CURRENT_TIMESTAMP
+      WHERE Id = $4
+      RETURNING Id, FullName, Email, PhoneNumber, IsActive
+    `;
+
+    const result = await pool.query(updateQuery, [
+      fullname,
+      phonenumber || null,
+      isactive !== undefined ? isactive : true,
+      targetUserId
+    ]);
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({
+        success: false,
+        message: 'User not found'
+      });
+    }
+
+    res.json({
+      success: true,
+      message: 'User updated successfully',
+      data: {
+        id: result.rows[0].Id || result.rows[0].id,
+        fullname: result.rows[0].FullName || result.rows[0].fullname,
+        email: result.rows[0].Email || result.rows[0].email,
+        phonenumber: result.rows[0].PhoneNumber || result.rows[0].phonenumber,
+        isactive: result.rows[0].IsActive !== undefined ? result.rows[0].IsActive : result.rows[0].isactive
+      }
+    });
+  } catch (error) {
+    console.error('Update user error:', error);
+    res.status(500).json({ success: false, message: 'Failed to update user' });
   }
 });
 

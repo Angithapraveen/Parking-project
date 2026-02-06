@@ -33,105 +33,8 @@
         </div>
       </div>
 
-      <!-- Activity Summary Section -->
-      <div class="bg-white rounded-xl shadow-sm p-6 mb-8">
-        <div class="flex flex-col md:flex-row md:items-center md:justify-between mb-4 gap-4">
-          <h2 class="text-xl font-semibold text-gray-800">Activity Summary</h2>
-          
-          <!-- Filters -->
-          <div class="flex flex-wrap gap-3">
-            <!-- Location Filter -->
-            <select 
-              v-model="selectedLocationFilter"
-              @change="onLocationFilterChange"
-              class="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-            >
-              <option value="">All Locations</option>
-              <option 
-                v-for="location in locations" 
-                :key="location.id" 
-                :value="location.id"
-              >
-                {{ location.name }}
-              </option>
-            </select>
-
-            <!-- Date Filter -->
-            <div class="flex gap-2">
-              <button
-                v-for="filter in dateFilters"
-                :key="filter.value"
-                @click="onDateFilterChange(filter.value)"
-                :class="[
-                  'px-3 py-2 rounded-lg text-sm font-medium transition-colors',
-                  selectedDateFilter === filter.value
-                    ? 'bg-blue-500 text-white'
-                    : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                ]"
-              >
-                {{ filter.label }}
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <!-- Loading State -->
-        <div v-if="activityLoading" class="text-center py-8">
-          <div class="inline-block animate-spin rounded-full h-6 w-6 border-b-2 border-blue-500"></div>
-          <p class="mt-2 text-sm text-gray-600">Loading activity data...</p>
-        </div>
-
-        <!-- Empty State -->
-        <div v-else-if="locationActivities.length === 0" class="text-center py-8 text-gray-400">
-          <p>No activity found for {{ selectedLocationFilter ? 'selected location' : 'selected period' }}</p>
-        </div>
-
-        <!-- Activity Cards by Location -->
-        <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          <div 
-            v-for="activity in locationActivities" 
-            :key="activity.locationId"
-            class="bg-gray-50 rounded-lg p-4 border border-gray-200"
-          >
-            <h3 class="text-sm font-semibold text-gray-800 mb-3">{{ activity.locationName }}</h3>
-            <div class="space-y-2">
-              <div class="flex items-center justify-between">
-                <span class="text-xs text-gray-600">Check-ins</span>
-                <span class="text-lg font-bold text-blue-600">{{ activity.checkins || 0 }}</span>
-              </div>
-              <div class="flex items-center justify-between">
-                <span class="text-xs text-gray-600">Check-outs</span>
-                <span class="text-lg font-bold text-green-600">{{ activity.checkouts || 0 }}</span>
-              </div>
-              <div class="flex items-center justify-between">
-                <span class="text-xs text-gray-600">Return Requests</span>
-                <span class="text-lg font-bold text-orange-600">{{ activity.returnRequests || 0 }}</span>
-              </div>
-            </div>
-
-            <!-- Location Slot Summary -->
-            <div v-if="activity.slotSummary" class="mt-3 pt-3 border-t border-gray-200">
-              <div class="grid grid-cols-3 gap-2 text-xs">
-                <div>
-                  <p class="text-gray-500">Total</p>
-                  <p class="font-semibold text-gray-800">{{ activity.slotSummary.totalSlots || 0 }}</p>
-                </div>
-                <div>
-                  <p class="text-gray-500">Occupied</p>
-                  <p class="font-semibold text-red-600">{{ activity.slotSummary.occupiedSlots || 0 }}</p>
-                </div>
-                <div>
-                  <p class="text-gray-500">Available</p>
-                  <p class="font-semibold text-green-600">{{ activity.slotSummary.availableSlots || 0 }}</p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
       <!-- Locations List -->
-      <div class="bg-white rounded-xl shadow-sm overflow-hidden">
+      <div class="bg-white rounded-xl shadow-sm overflow-hidden mb-8">
         <div class="p-6 border-b border-gray-200">
           <h2 class="text-xl font-semibold text-gray-800">My Locations</h2>
         </div>
@@ -219,7 +122,7 @@
               <div class="flex flex-wrap gap-2">
                 <button 
                   @click.stop="handleLocationQuickAction('slots', location.id)"
-                  class="px-3 py-1.5 bg-blue-100 hover:bg-blue-200 text-blue-700 rounded text-sm font-medium transition-colors flex-1 min-w-[100px]"
+                  class="px-3 py-1.5 bg-[var(--primary-color-light)] hover:bg-[var(--primary-color)] hover:text-white text-[var(--primary-color)] rounded text-sm font-medium transition-colors flex-1 min-w-[100px] border border-[var(--primary-color-border)]"
                 >
                   View Slots
                 </button>
@@ -244,28 +147,28 @@
               </div>
 
               <!-- Quick Action Content Area -->
-              <div v-if="expandedLocationId === location.id && expandedContent" class="mt-4 pt-4 border-t border-gray-200">
-                <div v-if="expandedContentLoading" class="text-center py-4">
+              <div v-if="expandedLocations[location.id] && expandedLocations[location.id].content" class="mt-4 pt-4 border-t border-gray-200">
+                <div v-if="expandedLocations[location.id].loading" class="text-center py-4">
                   <div class="inline-block animate-spin rounded-full h-5 w-5 border-b-2 border-blue-500"></div>
                 </div>
-                <div v-else-if="expandedContentType === 'slots' && expandedContent.length > 0" class="grid grid-cols-2 md:grid-cols-4 gap-2">
+                <div v-else-if="expandedLocations[location.id].type === 'slots' && expandedLocations[location.id].content.length > 0" class="grid grid-cols-2 md:grid-cols-4 gap-2">
                   <div 
-                    v-for="slot in expandedContent" 
+                    v-for="slot in expandedLocations[location.id].content" 
                     :key="slot.Id || slot.id"
                     :class="[
                       'p-2 rounded text-xs',
-                      slot.Status === 'AVAILABLE' ? 'bg-green-50 border border-green-200' :
-                      slot.Status === 'OCCUPIED' ? 'bg-red-50 border border-red-200' :
-                      'bg-yellow-50 border border-yellow-200'
+                      (slot.Status || slot.status || '').toUpperCase() === 'AVAILABLE' ? 'slot-available' :
+                      (slot.Status || slot.status || '').toUpperCase() === 'OCCUPIED' ? 'slot-occupied' :
+                      'slot-maintenance'
                     ]"
                   >
                     <p class="font-semibold">{{ slot.SlotNumber || slot.slotnumber }}</p>
-                    <p class="text-gray-600">{{ slot.Status || slot.status }}</p>
+                    <p>{{ slot.Status || slot.status }}</p>
                   </div>
                 </div>
-                <div v-else-if="expandedContentType === 'admins' && expandedContent.length > 0" class="space-y-2">
+                <div v-else-if="expandedLocations[location.id].type === 'admins' && expandedLocations[location.id].content.length > 0" class="space-y-2">
                   <div 
-                    v-for="admin in expandedContent" 
+                    v-for="admin in expandedLocations[location.id].content" 
                     :key="admin.id || admin.Id"
                     class="p-2 bg-gray-50 rounded text-sm"
                   >
@@ -273,9 +176,9 @@
                     <p class="text-xs text-gray-600">{{ admin.email || admin.Email }}</p>
                   </div>
                 </div>
-                <div v-else-if="expandedContentType === 'drivers' && expandedContent.length > 0" class="space-y-2">
+                <div v-else-if="expandedLocations[location.id].type === 'drivers' && expandedLocations[location.id].content.length > 0" class="space-y-2">
                   <div 
-                    v-for="driver in expandedContent" 
+                    v-for="driver in expandedLocations[location.id].content" 
                     :key="driver.id || driver.Id"
                     class="p-2 bg-gray-50 rounded text-sm"
                   >
@@ -284,7 +187,104 @@
                   </div>
                 </div>
                 <div v-else class="text-center py-4 text-gray-400 text-sm">
-                  No {{ expandedContentType }} found
+                  No {{ expandedLocations[location.id].type }} found
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Activity Summary Section -->
+      <div class="bg-white rounded-xl shadow-sm p-6 mb-8">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between mb-4 gap-4">
+          <h2 class="text-xl font-semibold text-gray-800">Activity Summary</h2>
+          
+          <!-- Filters -->
+          <div class="flex flex-wrap gap-3">
+            <!-- Location Filter -->
+            <select 
+              v-model="selectedLocationFilter"
+              @change="onLocationFilterChange"
+              class="px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-[var(--primary-color)]"
+            >
+              <option value="">All Locations</option>
+              <option 
+                v-for="location in locations" 
+                :key="location.id" 
+                :value="location.id"
+              >
+                {{ location.name }}
+              </option>
+            </select>
+
+            <!-- Date Filter -->
+            <div class="flex gap-2">
+              <button
+                v-for="filter in dateFilters"
+                :key="filter.value"
+                @click="onDateFilterChange(filter.value)"
+                :class="[
+                  'px-3 py-2 rounded-lg text-sm font-medium transition-colors',
+                  selectedDateFilter === filter.value
+                    ? 'bg-[var(--primary-color)] text-white'
+                    : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                ]"
+              >
+                {{ filter.label }}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Loading State -->
+        <div v-if="activityLoading" class="text-center py-8">
+          <div class="inline-block animate-spin rounded-full h-6 w-6 border-b-2 border-blue-500"></div>
+          <p class="mt-2 text-sm text-gray-600">Loading activity data...</p>
+        </div>
+
+        <!-- Empty State -->
+        <div v-else-if="filteredLocationActivities.length === 0" class="text-center py-8 text-gray-400">
+          <p>No activity found for {{ selectedLocationFilter ? 'selected location' : 'selected period' }}</p>
+        </div>
+
+        <!-- Activity Cards by Location -->
+        <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div 
+            v-for="activity in filteredLocationActivities" 
+            :key="activity.locationId"
+            class="bg-gray-50 rounded-lg p-4 border border-gray-200"
+          >
+            <h3 class="text-sm font-semibold text-gray-800 mb-3">{{ activity.locationName }}</h3>
+            <div class="space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-xs text-gray-600">Check-ins</span>
+                <span class="text-lg font-bold text-blue-600">{{ activity.checkins || 0 }}</span>
+              </div>
+              <div class="flex items-center justify-between">
+                <span class="text-xs text-gray-600">Check-outs</span>
+                <span class="text-lg font-bold text-green-600">{{ activity.checkouts || 0 }}</span>
+              </div>
+              <div class="flex items-center justify-between">
+                <span class="text-xs text-gray-600">Return Requests</span>
+                <span class="text-lg font-bold text-orange-600">{{ activity.returnRequests || 0 }}</span>
+              </div>
+            </div>
+
+            <!-- Location Slot Summary -->
+            <div v-if="activity.slotSummary" class="mt-3 pt-3 border-t border-gray-200">
+              <div class="grid grid-cols-3 gap-2 text-xs">
+                <div>
+                  <p class="text-gray-500">Total</p>
+                  <p class="font-semibold text-gray-800">{{ activity.slotSummary.totalSlots || 0 }}</p>
+                </div>
+                <div>
+                  <p class="text-gray-500">Occupied</p>
+                  <p class="font-semibold text-red-600">{{ activity.slotSummary.occupiedSlots || 0 }}</p>
+                </div>
+                <div>
+                  <p class="text-gray-500">Available</p>
+                  <p class="font-semibold text-green-600">{{ activity.slotSummary.availableSlots || 0 }}</p>
                 </div>
               </div>
             </div>
@@ -296,7 +296,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import api from '../services/api'
 
@@ -324,10 +324,21 @@ const dateFilters = [
   { label: 'Yesterday', value: 'YESTERDAY' },
   { label: 'Last 7 Days', value: 'LAST_7_DAYS' }
 ]
-const expandedLocationId = ref(null)
-const expandedContentType = ref(null)
-const expandedContent = ref(null)
-const expandedContentLoading = ref(false)
+// Track expanded state per location (allows multiple locations to be open simultaneously)
+const expandedLocations = ref({}) // { [locationId]: { type: 'slots'|'admins'|'drivers', content: [], loading: false } }
+
+// Computed property to filter activities based on selected location
+const filteredLocationActivities = computed(() => {
+  if (!selectedLocationFilter.value) {
+    // Show all locations when "All Locations" is selected
+    return locationActivities.value
+  }
+  // Filter to show only the selected location
+  const selectedId = parseInt(selectedLocationFilter.value, 10)
+  return locationActivities.value.filter(
+    activity => activity.locationId === selectedId
+  )
+})
 
 onMounted(async () => {
   await loadOwnerDashboard()
@@ -433,18 +444,28 @@ function onDateFilterChange(filterValue) {
 }
 
 async function handleLocationQuickAction(type, locationId) {
-  // Toggle if same location and type
-  if (expandedLocationId.value === locationId && expandedContentType.value === type) {
-    expandedLocationId.value = null
-    expandedContentType.value = null
-    expandedContent.value = null
+  // Initialize location state if it doesn't exist
+  if (!expandedLocations.value[locationId]) {
+    expandedLocations.value[locationId] = {
+      type: null,
+      content: null,
+      loading: false
+    }
+  }
+
+  const locationState = expandedLocations.value[locationId]
+
+  // Toggle if same location and type (close it)
+  if (locationState.type === type && locationState.content !== null) {
+    // Remove the location from expanded state
+    delete expandedLocations.value[locationId]
     return
   }
 
-  expandedLocationId.value = locationId
-  expandedContentType.value = type
-  expandedContentLoading.value = true
-  expandedContent.value = null
+  // Set the type and start loading
+  locationState.type = type
+  locationState.loading = true
+  locationState.content = null
 
   try {
     let endpoint = ''
@@ -464,13 +485,15 @@ async function handleLocationQuickAction(type, locationId) {
 
     const response = await api.get(endpoint)
     if (response.data.success) {
-      expandedContent.value = response.data.data
+      locationState.content = response.data.data
+    } else {
+      locationState.content = []
     }
   } catch (err) {
-    console.error(`Failed to load ${type}:`, err)
-    expandedContent.value = []
+    console.error(`Failed to load ${type} for location ${locationId}:`, err)
+    locationState.content = []
   } finally {
-    expandedContentLoading.value = false
+    locationState.loading = false
   }
 }
 
@@ -483,5 +506,23 @@ function onLocationClick(locationId) {
 .owner-dashboard {
   max-width: 1200px;
   margin: 0 auto;
+}
+
+.slot-available {
+  background-color: #ecfdf5;
+  border: 1px solid #22c55e;
+  color: #166534;
+}
+
+.slot-occupied {
+  background-color: #fef2f2;
+  border: 1px solid #ef4444;
+  color: #7f1d1d;
+}
+
+.slot-maintenance {
+  background-color: #fffbeb;
+  border: 1px solid #f59e0b;
+  color: #92400e;
 }
 </style>
