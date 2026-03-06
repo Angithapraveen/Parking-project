@@ -25,7 +25,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   // Computed
   const isAuthenticated = computed(() => !!token.value && !!userId.value)
-  
+
   // Computed: Profile initial (first letter of fullname)
   const profileInitial = computed(() => {
     if (fullname.value && fullname.value.length > 0) {
@@ -49,21 +49,21 @@ export const useAuthStore = defineStore('auth', () => {
         email: trimmedEmail,
         password: trimmedPassword
       })
-      
+
       if (response.data.success) {
         // Store token and user data
         token.value = response.data.token
         userId.value = response.data.userId
         rolename.value = response.data.rolename || ''
         const roleId = response.data.roleid || response.data.user?.roleId || null
-        
+
         localStorage.setItem('token', response.data.token)
         localStorage.setItem('userId', response.data.userId.toString())
         localStorage.setItem('rolename', rolename.value)
         if (roleId) {
           localStorage.setItem('roleid', roleId.toString())
         }
-        
+
         // Set axios authorization header
         api.defaults.headers.common['Authorization'] = `Bearer ${response.data.token}`
 
@@ -72,22 +72,22 @@ export const useAuthStore = defineStore('auth', () => {
           fetchUserInfo(),
           fetchUserLocations()
         ])
-        
+
         return { success: true }
       }
-      
-      return { 
-        success: false, 
-        message: response.data.message || 'Login failed' 
+
+      return {
+        success: false,
+        message: response.data.message || 'Login failed'
       }
     } catch (error) {
       // Extract error message from backend response
-      const errorMessage = error.response?.data?.message || 
-                          error.response?.data?.errors?.[0]?.msg ||
-                          'Login failed. Please try again.'
-      
-      return { 
-        success: false, 
+      const errorMessage = error.response?.data?.message ||
+        error.response?.data?.errors?.[0]?.msg ||
+        'Login failed. Please try again.'
+
+      return {
+        success: false,
         message: errorMessage
       }
     }
@@ -104,19 +104,19 @@ export const useAuthStore = defineStore('auth', () => {
       }
 
       const response = await api.get('/auth/me')
-      
+
       if (response.data.success) {
         username.value = response.data.user.username || ''
         fullname.value = response.data.user.fullname || ''
         rolename.value = response.data.user.rolename || ''
-        
+
         localStorage.setItem('username', username.value)
         localStorage.setItem('fullname', fullname.value)
         localStorage.setItem('rolename', rolename.value)
-        
+
         return response.data.user
       }
-      
+
       return null
     } catch (error) {
       console.error('Failed to fetch user info:', error)
@@ -136,7 +136,7 @@ export const useAuthStore = defineStore('auth', () => {
     rolename.value = null
     userLocations.value = []
     selectedLocationId.value = null
-    
+
     localStorage.removeItem('token')
     localStorage.removeItem('userId')
     localStorage.removeItem('username')
@@ -145,9 +145,9 @@ export const useAuthStore = defineStore('auth', () => {
     localStorage.removeItem('roleid')
     localStorage.removeItem('userLocations')
     localStorage.removeItem('selectedLocationId')
-    
+
     delete api.defaults.headers.common['Authorization']
-    
+
     // Redirect to login page
     if (window.location.pathname !== '/login') {
       window.location.href = '/login'
@@ -164,7 +164,7 @@ export const useAuthStore = defineStore('auth', () => {
       localStorage.setItem('selectedLocationId', locationId.toString())
     } else {
       localStorage.removeItem('selectedLocationId')
-  }
+    }
   }
 
   /**
@@ -179,13 +179,13 @@ export const useAuthStore = defineStore('auth', () => {
 
       // Use /users/locations (no userId param - backend gets it from JWT)
       const response = await api.get('/users/locations')
-      
+
       if (response.data.success) {
         userLocations.value = response.data.data
         localStorage.setItem('userLocations', JSON.stringify(response.data.data))
         return response.data.data
       }
-      
+
       return []
     } catch (error) {
       console.error('Failed to fetch user locations:', error)
@@ -247,11 +247,11 @@ export const useAuthStore = defineStore('auth', () => {
     rolename,
     userLocations,
     selectedLocationId,
-    
+
     // Computed
     isAuthenticated,
     profileInitial,
-    
+
     // Actions
     login,
     logout,

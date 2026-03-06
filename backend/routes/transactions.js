@@ -21,14 +21,14 @@ router.get('/', async (req, res) => {
   try {
     const { status, locationId, fromDate, toDate, search } = req.query;
     const userId = req.user.id !== undefined ? req.user.id : req.user.Id;
-    
+
     if (!userId) {
-      return res.status(401).json({ 
-        success: false, 
-        message: 'User not authenticated' 
+      return res.status(401).json({
+        success: false,
+        message: 'User not authenticated'
       });
     }
-    
+
     let query = `
       SELECT 
         pt.Id as id,
@@ -53,7 +53,7 @@ router.get('/', async (req, res) => {
       JOIN ParkingLocationMaster pl ON ps.LocationId = pl.Id
       WHERE 1=1
     `;
-    
+
     const params = [];
     let paramCount = 0;
 
@@ -61,9 +61,9 @@ router.get('/', async (req, res) => {
     if (locationId) {
       const validation = await validateLocationAccess(userId, locationId);
       if (!validation.valid) {
-        return res.status(403).json({ 
-          success: false, 
-          message: 'Access denied to this location' 
+        return res.status(403).json({
+          success: false,
+          message: 'Access denied to this location'
         });
       }
       paramCount++;
@@ -110,13 +110,13 @@ router.get('/', async (req, res) => {
     query += ' ORDER BY pt.CheckInTime DESC LIMIT 1000';
 
     const result = await pool.query(query, params);
-    
+
     // Map results and calculate duration
     const transactions = result.rows.map(row => {
       const checkIn = new Date(row.checkintime || row.CheckInTime);
       const checkOut = row.checkouttime || row.CheckOutTime ? new Date(row.checkouttime || row.CheckOutTime) : null;
       let duration = null;
-      
+
       if (checkOut) {
         const diffMs = checkOut - checkIn;
         const hours = Math.floor(diffMs / (1000 * 60 * 60));
@@ -164,11 +164,11 @@ router.get('/summary', async (req, res) => {
   try {
     const { locationId } = req.query;
     const userId = req.user.id !== undefined ? req.user.id : req.user.Id;
-    
+
     if (!userId) {
-      return res.status(401).json({ 
-        success: false, 
-        message: 'User not authenticated' 
+      return res.status(401).json({
+        success: false,
+        message: 'User not authenticated'
       });
     }
 
@@ -180,9 +180,9 @@ router.get('/summary', async (req, res) => {
     if (locationId) {
       const validation = await validateLocationAccess(userId, locationId);
       if (!validation.valid) {
-        return res.status(403).json({ 
-          success: false, 
-          message: 'Access denied to this location' 
+        return res.status(403).json({
+          success: false,
+          message: 'Access denied to this location'
         });
       }
       locationFilter = `WHERE ps.LocationId = $${paramIndex++}`;
@@ -260,9 +260,9 @@ router.get('/summary', async (req, res) => {
     });
   } catch (error) {
     console.error('Get transactions summary error:', error);
-    res.status(500).json({ 
-      success: false, 
-      message: 'Failed to fetch transaction summary' 
+    res.status(500).json({
+      success: false,
+      message: 'Failed to fetch transaction summary'
     });
   }
 });
@@ -274,7 +274,7 @@ router.get('/summary', async (req, res) => {
 router.get('/active', async (req, res) => {
   try {
     const { locationId } = req.query;
-    
+
     let query = `
       SELECT 
         pt.*,
@@ -292,7 +292,7 @@ router.get('/active', async (req, res) => {
       JOIN ParkingLocationMaster pl ON ps.LocationId = pl.Id
       WHERE pt.Status = 'ACTIVE'
     `;
-    
+
     const params = [];
     if (locationId) {
       query += ' AND ps.LocationId = $1';
@@ -316,7 +316,7 @@ router.get('/active', async (req, res) => {
 router.get('/:id', async (req, res) => {
   try {
     const { id } = req.params;
-    
+
     const result = await pool.query(
       `SELECT 
         pt.*,
@@ -360,7 +360,7 @@ router.post('/checkin', [
     }
 
     const { vehicleId, slotId, notes } = req.body;
-    const driverId = req.user.Id;
+    const driverId = req.user.id !== undefined ? req.user.id : req.user.Id;
 
     // Verify slot is available
     const slotCheck = await pool.query(
@@ -372,10 +372,11 @@ router.post('/checkin', [
       return res.status(404).json({ success: false, message: 'Slot not found' });
     }
 
-    if (slotCheck.rows[0].Status !== 'AVAILABLE') {
-      return res.status(400).json({ 
-        success: false, 
-        message: 'Slot is not available' 
+    const currentStatus = slotCheck.rows[0].Status || slotCheck.rows[0].status;
+    if (currentStatus !== 'AVAILABLE') {
+      return res.status(400).json({
+        success: false,
+        message: 'Slot is not available'
       });
     }
 
@@ -387,9 +388,9 @@ router.post('/checkin', [
     );
 
     if (activeCheck.rows.length > 0) {
-      return res.status(400).json({ 
-        success: false, 
-        message: 'Vehicle already has an active parking transaction' 
+      return res.status(400).json({
+        success: false,
+        message: 'Vehicle already has an active parking transaction'
       });
     }
 
@@ -455,9 +456,9 @@ router.post('/:id/checkout', async (req, res) => {
     const transaction = transactionResult.rows[0];
 
     if (transaction.Status !== 'ACTIVE') {
-      return res.status(400).json({ 
-        success: false, 
-        message: 'Transaction is not active' 
+      return res.status(400).json({
+        success: false,
+        message: 'Transaction is not active'
       });
     }
 
@@ -520,9 +521,9 @@ router.post('/:id/request-return', async (req, res) => {
     );
 
     if (result.rows.length === 0) {
-      return res.status(404).json({ 
-        success: false, 
-        message: 'Active transaction not found' 
+      return res.status(404).json({
+        success: false,
+        message: 'Active transaction not found'
       });
     }
 
@@ -600,9 +601,9 @@ router.post('/:id/approve-return', async (req, res) => {
     );
 
     if (result.rows.length === 0) {
-      return res.status(404).json({ 
-        success: false, 
-        message: 'Return request not found or already processed' 
+      return res.status(404).json({
+        success: false,
+        message: 'Return request not found or already processed'
       });
     }
 

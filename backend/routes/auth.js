@@ -35,15 +35,15 @@ router.post('/web/login', [
   try {
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
-      return res.status(400).json({ 
-        success: false, 
+      return res.status(400).json({
+        success: false,
         message: 'Validation failed',
-        errors: errors.array() 
+        errors: errors.array()
       });
     }
 
     const { email, password } = req.body;
-    
+
     // Normalize inputs
     const normalizedEmail = email ? email.trim().toLowerCase() : '';
     const normalizedPassword = password ? password.trim() : '';
@@ -68,9 +68,9 @@ router.post('/web/login', [
 
     // 2. If user not found
     if (userResult.rows.length === 0) {
-      return res.status(401).json({ 
-        success: false, 
-        message: 'Invalid email or password' 
+      return res.status(401).json({
+        success: false,
+        message: 'Invalid email or password'
       });
     }
 
@@ -81,37 +81,40 @@ router.post('/web/login', [
     const passwordHash = user.PasswordHash !== undefined ? user.PasswordHash : user.passwordhash;
     const isPasswordValid = await comparePassword(normalizedPassword, passwordHash);
     if (!isPasswordValid) {
-      return res.status(401).json({ 
-        success: false, 
-        message: 'Invalid email or password' 
+      return res.status(401).json({
+        success: false,
+        message: 'Invalid email or password'
       });
     }
 
     // 4. Check isactive (handle both PascalCase and lowercase)
     const isActive = user.IsActive !== undefined ? user.IsActive : user.isactive;
     if (isActive === false) {
-      return res.status(403).json({ 
-        success: false, 
-        message: 'Account is inactive' 
+      return res.status(403).json({
+        success: false,
+        message: 'Account is inactive'
       });
     }
 
-    // 5. Check roleid = 1 (ADMIN) or roleid = 3 (OWNER) - Use INTEGER comparison
-    // Handle both PascalCase and lowercase column names from PostgreSQL
+    // 5. Check roleid = 1 (ADMIN), roleid = 2 (DRIVER), or roleid = 3 (OWNER)
     const roleId = user.RoleId !== undefined ? user.RoleId : user.roleid;
-    const roleName = user.RoleName !== undefined ? user.RoleName : user.rolename;
-    // Convert to integer for strict comparison (handle string returns from PostgreSQL)
     const roleIdInt = parseInt(roleId, 10);
-    // Get role IDs for ADMIN and OWNER
-    const adminRoleResult = await pool.query("SELECT Id FROM RoleMaster WHERE Name = 'ADMIN'");
-    const ownerRoleResult = await pool.query("SELECT Id FROM RoleMaster WHERE Name = 'OWNER'");
-    const adminRoleId = adminRoleResult.rows[0]?.Id || adminRoleResult.rows[0]?.id || 1;
-    const ownerRoleId = ownerRoleResult.rows[0]?.Id || ownerRoleResult.rows[0]?.id || 3;
-    
-    if (roleIdInt !== adminRoleId && roleIdInt !== ownerRoleId) {
-      return res.status(403).json({ 
-        success: false, 
-        message: 'Access denied – Admin or Owner only' 
+
+    // Get role IDs dynamically (or use common defaults if query fails)
+    const [adminRole, ownerRole, driverRole] = await Promise.all([
+      pool.query("SELECT Id FROM RoleMaster WHERE Name = 'ADMIN'"),
+      pool.query("SELECT Id FROM RoleMaster WHERE Name = 'OWNER'"),
+      pool.query("SELECT Id FROM RoleMaster WHERE Name = 'DRIVER'")
+    ]);
+
+    const adminRoleId = adminRole.rows[0]?.Id || 1;
+    const ownerRoleId = ownerRole.rows[0]?.Id || 3;
+    const driverRoleId = driverRole.rows[0]?.Id || 2;
+
+    if (roleIdInt !== adminRoleId && roleIdInt !== ownerRoleId && roleIdInt !== driverRoleId) {
+      return res.status(403).json({
+        success: false,
+        message: 'Access denied - Unauthorized role'
       });
     }
 
@@ -120,13 +123,13 @@ router.post('/web/login', [
     const userId = user.Id !== undefined ? user.Id : user.id;
     const fullName = user.FullName !== undefined ? user.FullName : user.fullname;
     const finalRoleName = user.RoleName !== undefined ? user.RoleName : user.rolename;
-    
+
     // CRITICAL: JWT payload MUST use userId (not id) - this is what middleware expects
     if (!userId) {
       console.error('CRITICAL: userId is undefined in login response', { user });
-      return res.status(500).json({ 
-        success: false, 
-        message: 'Login failed: User ID not found' 
+      return res.status(500).json({
+        success: false,
+        message: 'Login failed: User ID not found'
       });
     }
 
@@ -137,15 +140,15 @@ router.post('/web/login', [
       WHERE UserId = $1
     `;
     const locationsResult = await pool.query(locationsQuery, [userId]);
-    const locationIds = locationsResult.rows.map(row => 
+    const locationIds = locationsResult.rows.map(row =>
       row.LocationId !== undefined ? row.LocationId : row.locationid
     );
 
     console.log('Creating JWT for userId:', userId, 'Role:', finalRoleName, 'Locations:', locationIds);
-    
+
     // Generate JWT token with userId, roleId, and locationIds
     const token = jwt.sign(
-      { 
+      {
         userId: userId,
         roleId: roleIdInt,
         role: finalRoleName,
@@ -171,9 +174,9 @@ router.post('/web/login', [
     });
   } catch (error) {
     console.error('Login error:', error);
-    res.status(500).json({ 
-      success: false, 
-      message: 'Login failed. Please try again.' 
+    res.status(500).json({
+      success: false,
+      message: 'Login failed. Please try again.'
     });
   }
 });
@@ -198,15 +201,15 @@ router.post('/mobile/login', [
   try {
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
-      return res.status(400).json({ 
-        success: false, 
+      return res.status(400).json({
+        success: false,
         message: 'Validation failed',
-        errors: errors.array() 
+        errors: errors.array()
       });
     }
 
     const { identifier, password } = req.body;
-    
+
     // Normalize inputs
     const normalizedIdentifier = identifier ? identifier.trim() : '';
     const normalizedPassword = password ? password.trim() : '';
@@ -231,9 +234,9 @@ router.post('/mobile/login', [
 
     // 2. If user not found
     if (userResult.rows.length === 0) {
-      return res.status(401).json({ 
-        success: false, 
-        message: 'Invalid credentials' 
+      return res.status(401).json({
+        success: false,
+        message: 'Invalid credentials'
       });
     }
 
@@ -243,18 +246,18 @@ router.post('/mobile/login', [
     const passwordHash = user.PasswordHash !== undefined ? user.PasswordHash : user.passwordhash;
     const isPasswordValid = await comparePassword(normalizedPassword, passwordHash);
     if (!isPasswordValid) {
-      return res.status(401).json({ 
-        success: false, 
-        message: 'Invalid credentials' 
+      return res.status(401).json({
+        success: false,
+        message: 'Invalid credentials'
       });
     }
 
     // 4. Check isactive
     const isActive = user.IsActive !== undefined ? user.IsActive : user.isactive;
     if (isActive === false) {
-      return res.status(403).json({ 
-        success: false, 
-        message: 'User inactive' 
+      return res.status(403).json({
+        success: false,
+        message: 'User inactive'
       });
     }
 
@@ -262,9 +265,9 @@ router.post('/mobile/login', [
     const roleId = user.RoleId !== undefined ? user.RoleId : user.roleid;
     const roleIdInt = parseInt(roleId, 10);
     if (roleIdInt !== 2) {
-      return res.status(403).json({ 
-        success: false, 
-        message: 'Access denied – Driver only' 
+      return res.status(403).json({
+        success: false,
+        message: 'Access denied – Driver only'
       });
     }
 
@@ -272,12 +275,12 @@ router.post('/mobile/login', [
     const userId = user.Id !== undefined ? user.Id : user.id;
     const fullName = user.FullName !== undefined ? user.FullName : user.fullname;
     const roleName = user.RoleName !== undefined ? user.RoleName : user.rolename;
-    
+
     if (!userId) {
       console.error('CRITICAL: userId is undefined in mobile login response', { user });
-      return res.status(500).json({ 
-        success: false, 
-        message: 'Login failed: User ID not found' 
+      return res.status(500).json({
+        success: false,
+        message: 'Login failed: User ID not found'
       });
     }
 
@@ -288,15 +291,15 @@ router.post('/mobile/login', [
       WHERE UserId = $1
     `;
     const locationsResult = await pool.query(locationsQuery, [userId]);
-    const locationIds = locationsResult.rows.map(row => 
+    const locationIds = locationsResult.rows.map(row =>
       row.LocationId !== undefined ? row.LocationId : row.locationid
     );
 
     console.log('Creating JWT for mobile userId:', userId, 'Role:', roleName, 'Locations:', locationIds);
-    
+
     // Generate JWT token with userId, roleId, and locationIds
     const token = jwt.sign(
-      { 
+      {
         userId: userId,
         roleId: roleIdInt,
         role: roleName,
@@ -322,9 +325,9 @@ router.post('/mobile/login', [
     });
   } catch (error) {
     console.error('Mobile login error:', error);
-    res.status(500).json({ 
-      success: false, 
-      message: 'Login failed. Please try again.' 
+    res.status(500).json({
+      success: false,
+      message: 'Login failed. Please try again.'
     });
   }
 });
@@ -336,14 +339,16 @@ router.post('/mobile/login', [
 router.get('/me', authenticateToken, async (req, res) => {
   try {
     const user = req.user;
-    
+
     // Handle both PascalCase and lowercase column names
     const userId = user.Id !== undefined ? user.Id : user.id;
     const userEmail = user.Email !== undefined ? user.Email : user.email;
     const userFullName = user.FullName !== undefined ? user.FullName : user.fullname;
     const userUsername = user.Username !== undefined ? user.Username : user.username;
     const userRoleName = user.RoleName !== undefined ? user.RoleName : user.rolename;
-    
+
+    const userPhoneNumber = user.PhoneNumber !== undefined ? user.PhoneNumber : user.phonenumber;
+
     res.json({
       success: true,
       user: {
@@ -351,14 +356,15 @@ router.get('/me', authenticateToken, async (req, res) => {
         username: userUsername || '',
         fullname: userFullName || '',
         email: userEmail || '',
+        phoneNumber: userPhoneNumber || '',
         rolename: userRoleName || ''
       }
     });
   } catch (error) {
     console.error('Get user error:', error);
-    res.status(500).json({ 
-      success: false, 
-      message: 'Failed to fetch user info' 
+    res.status(500).json({
+      success: false,
+      message: 'Failed to fetch user info'
     });
   }
 });

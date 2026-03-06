@@ -26,7 +26,7 @@
               <h1 class="login-title">Valet Parking</h1>
             </Transition>
             <Transition name="fade-up" appear :style="{ transitionDelay: '0.2s' }">
-              <p class="login-subtitle">Admin Management System</p>
+              <p class="login-subtitle">Valet Management System</p>
             </Transition>
           </div>
 
@@ -144,7 +144,23 @@ async function handleLogin() {
         router.push('/owner/dashboard')
         return
       }
-      
+
+      // DRIVER/VALET role identification
+      if (roleName.includes('DRIVER') || roleName.includes('VALET') || roleId === 2) {
+        if (authStore.userLocations.length === 0) {
+          error.value = 'No location was assigned to you'
+          loading.value = false
+          return
+        }
+        
+        if (authStore.userLocations.length === 1) {
+          authStore.setSelectedLocationId(authStore.userLocations[0].id)
+        }
+        
+        router.push('/driver/dashboard')
+        return
+      }
+
       // ADMIN role (typically roleId = 1)
       if (roleName === 'ADMIN' || roleId === 1) {
         // Check user locations on frontend (not backend)

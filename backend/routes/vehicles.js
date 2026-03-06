@@ -21,11 +21,11 @@ router.get('/', async (req, res) => {
   try {
     const { vehicleType, locationId, status, search } = req.query;
     const userId = req.user.id !== undefined ? req.user.id : req.user.Id;
-    
+
     if (!userId) {
-      return res.status(401).json({ 
-        success: false, 
-        message: 'User not authenticated' 
+      return res.status(401).json({
+        success: false,
+        message: 'User not authenticated'
       });
     }
 
@@ -51,7 +51,7 @@ router.get('/', async (req, res) => {
       LEFT JOIN ParkingLocationMaster pl ON pl.Id = ps.LocationId
       WHERE 1=1
     `;
-    
+
     const params = [];
     let paramCount = 0;
 
@@ -66,9 +66,9 @@ router.get('/', async (req, res) => {
     if (locationId) {
       const validation = await validateLocationAccess(userId, locationId);
       if (!validation.valid) {
-        return res.status(403).json({ 
-          success: false, 
-          message: 'Access denied to this location' 
+        return res.status(403).json({
+          success: false,
+          message: 'Access denied to this location'
         });
       }
       paramCount++;
@@ -109,11 +109,11 @@ router.get('/', async (req, res) => {
     query += ' ORDER BY v.CreatedAt DESC LIMIT 1000';
 
     const result = await pool.query(query, params);
-    
+
     // Map results
     const vehicles = result.rows.map(row => {
       const isParked = row.parkingstatus === 'ACTIVE';
-      
+
       return {
         id: row.id !== undefined ? row.id : row.Id,
         vehiclenumber: row.vehiclenumber !== undefined ? row.vehiclenumber : row.VehicleNumber,
@@ -146,11 +146,11 @@ router.get('/summary', async (req, res) => {
   try {
     const { locationId } = req.query;
     const userId = req.user.id !== undefined ? req.user.id : req.user.Id;
-    
+
     if (!userId) {
-      return res.status(401).json({ 
-        success: false, 
-        message: 'User not authenticated' 
+      return res.status(401).json({
+        success: false,
+        message: 'User not authenticated'
       });
     }
 
@@ -162,9 +162,9 @@ router.get('/summary', async (req, res) => {
     if (locationId) {
       const validation = await validateLocationAccess(userId, locationId);
       if (!validation.valid) {
-        return res.status(403).json({ 
-          success: false, 
-          message: 'Access denied to this location' 
+        return res.status(403).json({
+          success: false,
+          message: 'Access denied to this location'
         });
       }
       locationFilter = `AND ps.LocationId = $${paramIndex++}`;
@@ -226,9 +226,9 @@ router.get('/summary', async (req, res) => {
     });
   } catch (error) {
     console.error('Get vehicles summary error:', error);
-    res.status(500).json({ 
-      success: false, 
-      message: 'Failed to fetch vehicle summary' 
+    res.status(500).json({
+      success: false,
+      message: 'Failed to fetch vehicle summary'
     });
   }
 });
@@ -260,7 +260,7 @@ router.get('/:id', async (req, res) => {
  * POST /api/vehicles
  * Create new vehicle (ADMIN/OWNER only)
  */
-router.post('/', authorizeRole('ADMIN', 'OWNER'), [
+router.post('/', authorizeRole('ADMIN', 'OWNER', 'DRIVER'), [
   body('vehicleNumber').notEmpty().trim().withMessage('Vehicle number is required'),
   body('customerPhone').notEmpty().trim().withMessage('Customer phone is required'),
   body('customerPhone').matches(/^\d{10}$/).withMessage('Phone must be exactly 10 digits')
@@ -268,10 +268,10 @@ router.post('/', authorizeRole('ADMIN', 'OWNER'), [
   try {
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
-      return res.status(400).json({ 
-        success: false, 
+      return res.status(400).json({
+        success: false,
         message: 'Validation failed',
-        errors: errors.array() 
+        errors: errors.array()
       });
     }
 
@@ -284,9 +284,9 @@ router.post('/', authorizeRole('ADMIN', 'OWNER'), [
     );
 
     if (existingVehicle.rows.length > 0) {
-      return res.status(400).json({ 
-        success: false, 
-        message: 'Vehicle number already exists' 
+      return res.status(400).json({
+        success: false,
+        message: 'Vehicle number already exists'
       });
     }
 
@@ -296,20 +296,20 @@ router.post('/', authorizeRole('ADMIN', 'OWNER'), [
        VALUES ($1, $2, $3, $4, $5, $6, $7, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
        RETURNING *`,
       [
-        vehicleNumber.trim().toUpperCase(), 
-        vehicleType || null, 
-        color || null, 
-        brand || null, 
-        model || null, 
-        customerPhone.trim(), 
+        vehicleNumber.trim().toUpperCase(),
+        vehicleType || null,
+        color || null,
+        brand || null,
+        model || null,
+        customerPhone.trim(),
         customerName ? customerName.trim() : null
       ]
     );
 
-    res.status(201).json({ 
-      success: true, 
+    res.status(201).json({
+      success: true,
       message: 'Vehicle added successfully',
-      data: result.rows[0] 
+      data: result.rows[0]
     });
   } catch (error) {
     console.error('Create vehicle error:', error);
