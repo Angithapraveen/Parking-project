@@ -1,0 +1,80 @@
+Roles:
+[
+  {
+    "id": 1,
+    "name": "ADMIN",
+    "description": "System Administrator",
+    "createdat": "2026-01-30T16:25:30.672Z"
+  },
+  {
+    "id": 2,
+    "name": "DRIVER",
+    "description": "Valet Driver",
+    "createdat": "2026-01-30T16:25:30.676Z"
+  },
+  {
+    "id": 3,
+    "name": "OWNER",
+    "description": "Location Owner",
+    "createdat": "2026-01-30T16:25:30.678Z"
+  }
+]
+Users:
+[
+  {
+    "id": 5,
+    "email": "ashmithavijaya4@gmail.com",
+    "fullname": "Admin Ashmi",
+    "roleid": 1,
+    "rolename": "ADMIN"
+  },
+  {
+    "id": 2,
+    "email": "admin2@gmail.com",
+    "fullname": "Admin sample 2",
+    "roleid": 1,
+    "rolename": "ADMIN"
+  },
+  {
+    "id": 1,
+    "email": "angitha.9047@gmail.com",
+    "fullname": "System Admin",
+    "roleid": 1,
+    "rolename": "ADMIN"
+  },
+  {
+    "id": 3,
+    "email": "driver1@gmail.com",
+    "fullname": "Parking Driver",
+    "roleid": 2,
+    "rolename": "DRIVER"
+  },
+  {
+    "id": 4,
+    "email": "driver2@gmail.com",
+    "fullname": "Parking Driver 2",
+    "roleid": 2,
+    "rolename": "DRIVER"
+  },
+  {
+    "id": 8,
+    "email": "owner3@gmail.com",
+    "fullname": "System Owner Three",
+    "roleid": 3,
+    "rolename": "OWNER"
+  },
+  {
+    "id": 7,
+    "email": "owner2@gmail.com",
+    "fullname": "System Owner Two",
+    "roleid": 3,
+    "rolename": "OWNER"
+  },
+  {
+    "id": 6,
+    "email": "owner1@gmail.com",
+    "fullname": "System Owner One",
+    "roleid": 3,
+    "rolename": "OWNER"
+  }
+]
