@@ -9,8 +9,77 @@ const { pool } = require('../config/database');
 const { authenticateToken } = require('../middleware/auth');
 const { body, validationResult } = require('express-validator');
 
-// All routes require authentication
+// All routes (except webhook verification) require authentication
+// Note: In a real app, the POST /api/whatsapp/webhook would handle the actual data
+// without the authenticateToken middleware, as it comes from Facebook.
+
+/**
+ * GET /api/whatsapp/webhook
+ * Webhook verification for WhatsApp Cloud API
+ */
+router.get('/webhook', (req, res) => {
+  const mode = req.query['hub.mode'];
+  const token = req.query['hub.verify_token'];
+  const challenge = req.query['hub.challenge'];
+
+  if (mode && token) {
+    if (mode === 'subscribe' && token === process.env.WHATSAPP_VERIFY_TOKEN) {
+      console.log('WEBHOOK_VERIFIED');
+      res.status(200).send(challenge);
+    } else {
+      res.sendStatus(403);
+    }
+  }
+});
+
 router.use(authenticateToken);
+
+/**
+ * GET /api/whatsapp/config
+ * Get WhatsApp QR configuration for a driver
+ */
+router.get('/config', async (req, res) => {
+  try {
+    const { locationId } = req.query;
+    const userId = req.user.id || req.user.Id || req.user.userId;
+    
+    console.log('--- FETCHING QR CONFIG ---', { userId, locationId });
+
+    if (!userId || !locationId) {
+      return res.status(400).json({ success: false, message: 'User ID and Location ID are required' });
+    }
+
+    // Explicitly use numeric IDs as requested
+    const driverId = userId;
+    const Premises = locationId; // Use locationId for premises field
+
+    const whatsappPhone = (process.env.WHATSAPP_PHONE_NUMBER || '').replace(/\D/g, '');
+    const message = `My car needs to be parked.\n\nParking request\nPremises: ${locationId}\nDriver: ${driverId}`;
+    
+    const encodedPhone = encodeURIComponent(whatsappPhone);
+    const encodedMessage = encodeURIComponent(message);
+    
+    const whatsappUrl = `https://api.whatsapp.com/send/?phone=${encodedPhone}&text=${encodedMessage}&type=phone_number&app_absent=0`;
+
+    const responseData = {
+      driverId: driverId,
+      locationId: parseInt(locationId),
+      whatsappPhone: whatsappPhone,
+      message: message,
+      whatsappUrl: whatsappUrl
+    };
+
+    console.log('--- QR CONFIG COMPLETED ---', responseData);
+
+    res.json({
+      success: true,
+      data: responseData
+    });
+  } catch (error) {
+    console.error('CRITICAL: QR config error', error);
+    res.status(500).json({ success: false, message: 'Internal server error while fetching QR configuration' });
+  }
+});
 
 /**
  * GET /api/whatsapp/logs
