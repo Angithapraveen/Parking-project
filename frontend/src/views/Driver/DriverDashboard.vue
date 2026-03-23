@@ -16,7 +16,7 @@
           </svg>
         </router-link>
       </div>
-      <div>
+      <div v-if="currentTab === 'home'">
         <p class="text-xs text-gray-500 font-medium">Welcome back,</p>
         <h2 class="text-xl font-bold text-white">{{ driverName || 'Valet Driver' }}</h2>
       </div>
@@ -26,19 +26,43 @@
     <main class="flex-1 overflow-y-auto pb-24">
       <!-- Home Tab -->
       <div v-if="currentTab === 'home'" class="p-4 space-y-6">
+        <!-- Generate WhatsApp QR Button -->
+        <button 
+          @click="generateQR"
+          :disabled="qrLoading"
+          class="w-full flex items-center justify-between p-6 bg-gradient-to-r from-green-600 to-emerald-600 rounded-2xl shadow-lg shadow-green-500/20 active:scale-95 disabled:opacity-70 transition-all text-left mb-6"
+        >
+          <div class="flex items-center space-x-4">
+            <div class="bg-white/20 p-2 rounded-xl">
+              <svg v-if="!qrLoading" xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z" />
+              </svg>
+              <div v-else class="h-6 w-6 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
+            </div>
+            <div>
+              <h2 class="text-xl font-bold">{{ qrLoading ? 'GENERATING...' : 'Generate WhatsApp QR' }}</h2>
+            </div>
+          </div>
+          <svg v-if="!qrLoading" xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-white/50" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+          </svg>
+        </button>
+
         <!-- Park New Vehicle Button -->
         <button 
           @click="showParkForm = true"
           class="w-full flex items-center justify-between p-6 bg-gradient-to-r from-indigo-600 to-purple-600 rounded-2xl shadow-lg shadow-indigo-500/20 active:scale-95 transition-all text-left"
         >
-          <div>
-            <h2 class="text-xl font-bold">Park New Vehicle</h2>
-            <p class="text-indigo-100 text-sm">Start a new parking session</p>
-          </div>
-          <div class="bg-white/20 p-2 rounded-xl">
-            <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-            </svg>
+          <div class="flex items-center space-x-4">
+            <div class="bg-white/20 p-2 rounded-xl">
+              <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+              </svg>
+            </div>
+            <div>
+              <h2 class="text-xl font-bold">Park New Vehicle</h2>
+              <p class="text-indigo-100 text-sm">Start a new parking session</p>
+            </div>
           </div>
         </button>
 
@@ -84,38 +108,84 @@
 
       <!-- Parked Cars Tab -->
       <div v-if="currentTab === 'parked'" class="p-4 space-y-4">
-        <h2 class="text-xl font-bold mb-2">Parked Vehicles</h2>
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-xl font-bold">Parked Vehicles</h2>
+          <span class="text-xs bg-indigo-500/20 text-indigo-400 px-3 py-1 rounded-full font-bold">
+            {{ activeParkings.length }} TOTAL
+          </span>
+        </div>
+
         <div v-if="loading" class="flex justify-center py-12">
           <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-500"></div>
         </div>
-        <div v-else-if="activeParkings.length === 0" class="text-center py-12 bg-[#1a1a1a] rounded-2xl">
+        <div v-else-if="activeParkings.length === 0" class="text-center py-12 bg-[#1a1a1a] rounded-3xl border border-gray-800">
           <svg xmlns="http://www.w3.org/2000/svg" class="h-12 w-12 mx-auto text-gray-700 mb-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
           </svg>
           <p class="text-gray-500">No vehicles currently parked.</p>
         </div>
-        <div v-else class="space-y-3">
+        <div v-else class="space-y-4">
           <div 
             v-for="car in activeParkings" 
             :key="car.id"
-            class="car-card flex items-center justify-between p-4 bg-[#1a1a1a] rounded-2xl border border-gray-800 hover:border-gray-700 transition-all"
+            class="car-card flex flex-col p-5 bg-[#1a1a1a] rounded-3xl border border-gray-800 hover:border-indigo-500/50 transition-all shadow-xl"
           >
-            <div class="flex items-center space-x-4">
-              <div class="vehicle-icon p-3 bg-indigo-500/10 rounded-xl">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
-                </svg>
+            <!-- Card Header -->
+            <div class="flex items-start justify-between mb-4">
+              <div class="flex items-center space-x-3">
+                <div class="p-3 bg-indigo-500/10 rounded-2xl">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+                  </svg>
+                </div>
+                <div>
+                  <h3 class="text-xl font-black text-white uppercase tracking-tighter leading-none">{{ car.vehiclenumber }}</h3>
+                  <p class="text-[10px] text-indigo-400 font-bold uppercase tracking-widest mt-1">ID: #{{ car.id }}</p>
+                </div>
               </div>
-              <div>
-                <h3 class="font-bold text-gray-100 uppercase">{{ car.vehiclenumber }}</h3>
-                <p class="text-xs text-gray-500">{{ car.customername || 'Guest' }} • Slot {{ car.slotnumber }}</p>
+              <div class="text-right">
+                <span class="text-[10px] bg-indigo-600 text-white px-2 py-1 rounded-lg font-black uppercase tracking-widest shadow-lg shadow-indigo-600/20">Active</span>
               </div>
             </div>
+
+            <!-- Card Body - Detailed Info -->
+            <div class="grid grid-cols-2 gap-y-4 gap-x-2 bg-black/20 p-4 rounded-2xl mb-4 border border-gray-800/50">
+              <div class="space-y-0.5">
+                <p class="text-[10px] text-gray-500 font-bold uppercase tracking-widest">Customer</p>
+                <p class="text-sm font-bold text-gray-200 truncate">{{ car.customername || 'Guest User' }}</p>
+              </div>
+              <div class="space-y-0.5">
+                <p class="text-[10px] text-gray-500 font-bold uppercase tracking-widest">Phone</p>
+                <p class="text-sm font-bold text-gray-200 font-mono">{{ car.customerphone || 'N/A' }}</p>
+              </div>
+              <div class="space-y-0.5">
+                <p class="text-[10px] text-gray-500 font-bold uppercase tracking-widest">Slot</p>
+                <div class="flex items-center space-x-1.5">
+                  <span class="h-2 w-2 rounded-full bg-indigo-500 animate-pulse"></span>
+                  <p class="text-sm font-black text-indigo-400 uppercase">{{ car.slotnumber }}</p>
+                </div>
+              </div>
+              <div class="space-y-0.5">
+                <p class="text-[10px] text-gray-500 font-bold uppercase tracking-widest">Parked At</p>
+                <p class="text-sm font-bold text-gray-200">{{ formatTime(car.checkintime) }}</p>
+              </div>
+              <div class="col-span-2 space-y-0.5 pt-2 border-t border-gray-800/50">
+                <p class="text-[10px] text-gray-500 font-bold uppercase tracking-widest">Vehicle Details</p>
+                <p class="text-sm font-bold text-indigo-100 italic">
+                  {{ car.color || '' }} {{ car.brand || '' }} {{ car.model || car.vehicletype || 'Vehicle' }}
+                </p>
+              </div>
+            </div>
+
+            <!-- Card Footer - Action -->
             <button 
               @click="handleCheckOut(car)"
-              class="px-4 py-2 bg-gray-800 text-xs font-bold rounded-lg border border-gray-700 hover:bg-gray-700 transition-all"
+              class="w-full py-4 bg-gray-800 hover:bg-gray-700 active:scale-[0.98] text-indigo-400 text-sm font-black rounded-2xl border border-gray-700 transition-all flex items-center justify-center space-x-2"
             >
-              RELEASE
+              <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+              </svg>
+              <span>RELEASE VEHICLE</span>
             </button>
           </div>
         </div>
@@ -123,11 +193,17 @@
 
       <!-- Return Requests Tab -->
       <div v-if="currentTab === 'returns'" class="p-4 space-y-4">
-        <h2 class="text-xl font-bold mb-2">Return Requests</h2>
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-xl font-bold">Return Requests</h2>
+          <span class="text-xs bg-yellow-500/20 text-yellow-500 px-3 py-1 rounded-full font-bold">
+            {{ returnRequests.filter(r => r.return_requested).length }} PENDING
+          </span>
+        </div>
+
         <div v-if="loading" class="flex justify-center py-12">
           <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-500"></div>
         </div>
-        <div v-else-if="returnRequests.length === 0" class="text-center py-12 bg-[#1a1a1a] rounded-2xl">
+        <div v-else-if="returnRequests.length === 0" class="text-center py-12 bg-[#1a1a1a] rounded-3xl border border-gray-800">
           <svg xmlns="http://www.w3.org/2000/svg" class="h-12 w-12 mx-auto text-gray-700 mb-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
           </svg>
@@ -137,28 +213,65 @@
           <div 
             v-for="req in returnRequests" 
             :key="req.id"
-            class="request-card p-4 bg-[#1a1a1a] rounded-2xl border border-yellow-500/30 relative overflow-hidden"
+            class="request-card p-5 bg-[#1a1a1a] rounded-3xl border border-yellow-500/30 hover:border-yellow-500/60 transition-all shadow-xl shadow-yellow-500/5 relative overflow-hidden"
           >
-            <div class="absolute top-0 right-0 p-2">
-              <span class="bg-yellow-500/10 text-yellow-500 text-[10px] font-bold px-2 py-0.5 rounded-full">PENDING</span>
-            </div>
-            <div class="flex items-center space-x-4 mb-4">
-              <div class="req-icon p-3 bg-yellow-500/10 rounded-xl">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-yellow-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
+            <!-- Card Header -->
+            <div class="flex items-start justify-between mb-4">
+              <div class="flex items-center space-x-3">
+                <div class="p-3 bg-yellow-500/10 rounded-2xl">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-yellow-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                  </svg>
+                </div>
+                <div>
+                  <h3 class="text-xl font-black text-white uppercase tracking-tighter leading-none">{{ req.vehicle_number }}</h3>
+                  <p class="text-[10px] text-yellow-500/80 font-bold uppercase tracking-widest mt-1">Status: {{ (req.status || 'PENDING').toUpperCase() }}</p>
+                </div>
               </div>
-              <div>
-                <h3 class="font-bold text-gray-100 uppercase">{{ req.vehicle_number }}</h3>
-                <p class="text-xs text-gray-500">Slot {{ req.slot_number }} • {{ formatTime(req.requested_at) }}</p>
+              <div class="text-right">
+                <span v-if="req.return_requested" class="text-[10px] bg-yellow-500 text-black px-2 py-1 rounded-lg font-black uppercase tracking-widest shadow-lg shadow-yellow-500/20">Waitlist</span>
+                <span v-else class="text-[10px] bg-green-500 text-white px-2 py-1 rounded-lg font-black uppercase tracking-widest shadow-lg shadow-green-500/20">Approved</span>
               </div>
             </div>
-            <div class="flex space-x-2">
+
+            <!-- Card Body - Detailed Info -->
+            <div class="grid grid-cols-2 gap-y-4 gap-x-2 bg-black/20 p-4 rounded-2xl mb-4 border border-gray-800/50">
+              <div class="space-y-0.5">
+                <p class="text-[10px] text-gray-500 font-bold uppercase tracking-widest">Customer</p>
+                <p class="text-sm font-bold text-gray-200 truncate">{{ req.customer_name || 'Guest User' }}</p>
+              </div>
+              <div class="space-y-0.5">
+                <p class="text-[10px] text-gray-500 font-bold uppercase tracking-widest">Phone</p>
+                <p class="text-sm font-bold text-gray-200 font-mono">{{ req.customer_phone || 'N/A' }}</p>
+              </div>
+              <div class="space-y-0.5">
+                <p class="text-[10px] text-gray-500 font-bold uppercase tracking-widest">Source Slot</p>
+                <div class="flex items-center space-x-1.5">
+                  <span class="h-2 w-2 rounded-full bg-yellow-500 animate-pulse"></span>
+                  <p class="text-sm font-black text-yellow-500 uppercase">{{ req.slot_number }}</p>
+                </div>
+              </div>
+              <div class="space-y-0.5">
+                <p class="text-[10px] text-gray-500 font-bold uppercase tracking-widest">Requested</p>
+                <p class="text-sm font-bold text-gray-200">{{ formatTime(req.requested_at) }}</p>
+              </div>
+              <div class="col-span-2 space-y-0.5 pt-2 border-t border-gray-800/50">
+                <p class="text-[10px] text-gray-500 font-bold uppercase tracking-widest">Vehicle Details</p>
+                <p class="text-sm font-bold text-yellow-100/80 italic">
+                  {{ req.model || 'No model info specified' }}
+                </p>
+              </div>
+            </div>
+
+            <div class="flex space-x-3">
               <button 
                 @click="handleCheckOut(req, true)"
-                class="flex-1 py-3 bg-indigo-600 text-sm font-bold rounded-xl active:scale-95 transition-all"
+                class="flex-1 py-4 bg-yellow-500 hover:bg-yellow-400 active:scale-[0.98] text-black text-sm font-black rounded-2xl transition-all flex items-center justify-center space-x-2 shadow-xl shadow-yellow-500/20"
               >
-                PREPARE FOR RETURN
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
+                </svg>
+                <span>PROCESS RETURN</span>
               </button>
             </div>
           </div>
@@ -357,6 +470,48 @@
         </form>
       </div>
     </div>
+    <!-- QR Modal -->
+    <div v-if="showQRModal" class="fixed inset-0 z-[110] flex items-center justify-center bg-black/90 backdrop-blur-md p-6">
+      <div 
+        class="w-full max-w-sm bg-[#141414] rounded-[32px] p-8 text-center animate-in scale-in duration-300 border border-gray-800"
+        @click.stop
+      >
+        <div class="flex items-center justify-between mb-8">
+          <h2 class="text-2xl font-bold">WhatsApp QR</h2>
+          <button @click="showQRModal = false" class="p-2 bg-[#1a1a1a] rounded-full text-gray-400">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="bg-white p-6 rounded-3xl mb-8 flex justify-center shadow-2xl shadow-green-500/20">
+          <img 
+            :src="`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(qrData)}`"
+            alt="WhatsApp QR Code"
+            class="w-48 h-48"
+          />
+        </div>
+
+        <div class="space-y-4">
+          <div class="bg-[#1a1a1a] p-4 rounded-2xl border border-gray-800 text-left">
+            <p class="text-[10px] text-gray-500 font-bold uppercase tracking-widest mb-1">Driver ID</p>
+            <p class="text-sm font-bold text-indigo-400">#{{ qrContent.driverId }}</p>
+          </div>
+          <div class="bg-[#1a1a1a] p-4 rounded-2xl border border-gray-800 text-left">
+            <p class="text-[10px] text-gray-500 font-bold uppercase tracking-widest mb-1">Premises</p>
+            <p class="text-sm font-bold text-emerald-400">#{{ qrContent.locationId }}</p>
+          </div>
+        </div>
+
+        <button 
+          @click="showQRModal = false"
+          class="w-full mt-8 py-4 bg-gray-800 text-white rounded-2xl font-bold active:scale-95 transition-all border border-gray-700"
+        >
+          CLOSE
+        </button>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -373,8 +528,13 @@ const toast = useToast()
 
 const currentTab = ref('home')
 const showParkForm = ref(false)
+const showQRModal = ref(false)
 const loading = ref(false)
+const qrLoading = ref(false)
 const submitting = ref(false)
+
+const qrData = ref('')
+const qrContent = ref({ driverId: '', locationId: '' })
 
 const parkStep = ref(1)
 const currentVehicleId = ref(null)
@@ -459,8 +619,14 @@ async function fetchActiveParkings() {
         id: txn.Id || txn.id,
         vehiclenumber: txn.VehicleNumber || txn.vehiclenumber,
         customername: txn.CustomerName || txn.customername,
+        customerphone: txn.CustomerPhone || txn.customerphone,
         slotnumber: txn.SlotNumber || txn.slotnumber,
-        slotid: txn.SlotId || txn.slotid
+        slotid: txn.SlotId || txn.slotid,
+        checkintime: txn.CheckInTime || txn.checkintime,
+        vehicletype: txn.VehicleType || txn.vehicletype,
+        brand: txn.Brand || txn.brand,
+        model: txn.Model || txn.model,
+        color: txn.Color || txn.color
       }))
     }
   } catch (err) {
@@ -574,6 +740,38 @@ function handleSlotClick(slot) {
   if (status === 'AVAILABLE') {
     parkForm.value.slotId = slot.id || slot.Id;
     showParkForm.value = true;
+  }
+}
+
+async function generateQR() {
+  const locationId = authStore.selectedLocationId;
+  
+  if (!locationId) {
+    toast.error('Please ensure a location is selected.');
+    return;
+  }
+  
+  qrLoading.value = true;
+  try {
+    const res = await api.get('/whatsapp/config', { 
+      params: { locationId } 
+    });
+    
+    if (res.data.success) {
+      console.log('--- QR API RESPONSE ---', res.data.data);
+      qrData.value = res.data.data.whatsappUrl;
+      qrContent.value = {
+        driverId: res.data.data.driverId,
+        locationId: res.data.data.locationId
+      };
+      console.log('--- MAPPED QR CONTENT ---', qrContent.value);
+      showQRModal.value = true;
+    }
+  } catch (err) {
+    console.error('QR Config Error:', err);
+    toast.error(err.response?.data?.message || 'Failed to generate WhatsApp QR');
+  } finally {
+    qrLoading.value = false;
   }
 }
 
